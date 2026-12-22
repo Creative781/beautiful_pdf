@@ -31,7 +31,7 @@ function elementInstanceOf<T>(el: unknown, ctor: ElementCtor<T>): el is T {
 	if (typeof realmCtor !== "function") return false;
 	const proto = (realmCtor as { prototype?: object }).prototype;
 	if (!proto) return false;
-	return Object.prototype.isPrototypeOf.call(proto, el) as boolean;
+	return Object.prototype.isPrototypeOf.call(proto, el);
 }
 
 /** Event target safe across iframe realms and text-node hits. */

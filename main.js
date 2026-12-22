@@ -778,39 +778,13 @@ function htmlTableCols(group) {
 }
 
 // src/dom-iframe.ts
-function obsidianWin(doc) {
-  var _a, _b;
-  const d = doc;
-  return (_b = (_a = d.win) != null ? _a : doc.defaultView) != null ? _b : window;
-}
 function iframeCreateDiv(parent, cls, attrs) {
-  const win = obsidianWin(parent.ownerDocument);
-  if (typeof win.createDiv === "function") {
-    const el3 = win.createDiv({ cls, attr: attrs });
-    parent.appendChild(el3);
-    return el3;
-  }
-  const el2 = parent.ownerDocument.createElement("div");
-  el2.className = cls;
-  if (attrs) {
-    for (const [k, v] of Object.entries(attrs)) {
-      el2.setAttribute(k, v);
-    }
-  }
+  const el2 = createDiv({ cls, attr: attrs });
   parent.appendChild(el2);
   return el2;
 }
 function iframeInsertDiv(parent, before, cls, text) {
-  const win = obsidianWin(parent.ownerDocument);
-  if (typeof win.createDiv === "function") {
-    const el3 = win.createDiv({ cls, text });
-    parent.insertBefore(el3, before);
-    return el3;
-  }
-  const el2 = parent.ownerDocument.createElement("div");
-  el2.className = cls;
-  if (text)
-    el2.textContent = text;
+  const el2 = createDiv({ cls, text });
   parent.insertBefore(el2, before);
   return el2;
 }
@@ -818,16 +792,12 @@ function iframeEnsureColgroup(table) {
   const existing = table.querySelector("colgroup");
   if (existing)
     return existing;
-  const doc = table.ownerDocument;
-  const win = obsidianWin(doc);
-  const group = typeof win.createEl === "function" ? win.createEl("colgroup") : doc.createElement("colgroup");
+  const group = createEl("colgroup");
   table.insertBefore(group, table.firstChild);
   return group;
 }
 function iframeAppendCol(group) {
-  const doc = group.ownerDocument;
-  const win = obsidianWin(doc);
-  const col = typeof win.createEl === "function" ? win.createEl("col") : doc.createElement("col");
+  const col = createEl("col");
   group.appendChild(col);
   return col;
 }
