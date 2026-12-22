@@ -1,4 +1,4 @@
-import { Notice, type App, type TFile } from "obsidian";
+import { Notice, Platform, type App, type TFile } from "obsidian";
 import {
 	headerFooterContext,
 	headerFooterTemplates,
@@ -110,7 +110,7 @@ export async function exportPdfToFile(
 		const { remote, fs } = getElectron();
 		const result = await remote.dialog.showSaveDialog({
 			title: "Export Beautiful PDF",
-			defaultPath: `${title}.pdf`,
+			defaultPath: `${safeFileName(title, file.basename)}.pdf`,
 			filters: [{ name: "PDF", extensions: ["pdf"] }],
 			properties: ["showOverwriteConfirmation", "createDirectory"],
 		});
@@ -118,7 +118,18 @@ export async function exportPdfToFile(
 			notice.hide();
 			return null;
 		}
-		await fs.promises.writeFile(result.filePath, data);
+		try {
+			await fs.promises.writeFile(result.filePath, data);
+		} catch (err) {
+			if (!isFileBlockedError(err)) throw err;
+			console.error(err);
+			notice.hide();
+			new Notice(
+				"Beautiful PDF: could not save. If this PDF is open in another program, close it and try again, or save it under a different name or folder.",
+				10000,
+			);
+			return null;
+		}
 		notice.hide();
 		new Notice("Beautiful PDF: saved");
 		if (openAfter) {
@@ -131,6 +142,19 @@ export async function exportPdfToFile(
 		new Notice(`Beautiful PDF error: ${String(err)}`);
 		return null;
 	}
+}
+
+/** Write refused by the OS; on Windows usually because a PDF viewer locks the file. */
+function isFileBlockedError(err: unknown): boolean {
+	const code = (err as { code?: unknown } | null)?.code;
+	return code === "EBUSY" || code === "EPERM" || code === "EACCES";
+}
+
+/** Suggested file name without characters the OS rejects (titles may come from frontmatter). */
+function safeFileName(title: string, fallback: string): string {
+	const illegal = Platform.isWin ? /[<>:"/\\|?*\r\n\t]/g : /[/:\r\n\t]/g;
+	const clean = (s: string) => s.replace(illegal, "-").replace(/[. ]+$/, "").trim();
+	return clean(`${title}`) || clean(fallback) || "note";
 }
 
 /**

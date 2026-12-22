@@ -1822,7 +1822,7 @@ async function exportPdfToFile(app, file, profile, openAfter = true, options = {
     const { remote, fs } = getElectron();
     const result = await remote.dialog.showSaveDialog({
       title: "Export Beautiful PDF",
-      defaultPath: `${title}.pdf`,
+      defaultPath: `${safeFileName(title, file.basename)}.pdf`,
       filters: [{ name: "PDF", extensions: ["pdf"] }],
       properties: ["showOverwriteConfirmation", "createDirectory"]
     });
@@ -1830,7 +1830,19 @@ async function exportPdfToFile(app, file, profile, openAfter = true, options = {
       notice.hide();
       return null;
     }
-    await fs.promises.writeFile(result.filePath, data);
+    try {
+      await fs.promises.writeFile(result.filePath, data);
+    } catch (err) {
+      if (!isFileBlockedError(err))
+        throw err;
+      console.error(err);
+      notice.hide();
+      new import_obsidian2.Notice(
+        "Beautiful PDF: could not save. If this PDF is open in another program, close it and try again, or save it under a different name or folder.",
+        1e4
+      );
+      return null;
+    }
     notice.hide();
     new import_obsidian2.Notice("Beautiful PDF: saved");
     if (openAfter) {
@@ -1843,6 +1855,15 @@ async function exportPdfToFile(app, file, profile, openAfter = true, options = {
     new import_obsidian2.Notice(`Beautiful PDF error: ${String(err)}`);
     return null;
   }
+}
+function isFileBlockedError(err) {
+  const code = err == null ? void 0 : err.code;
+  return code === "EBUSY" || code === "EPERM" || code === "EACCES";
+}
+function safeFileName(title, fallback) {
+  const illegal = import_obsidian2.Platform.isWin ? /[<>:"/\\|?*\r\n\t]/g : /[/:\r\n\t]/g;
+  const clean = (s) => s.replace(illegal, "-").replace(/[. ]+$/, "").trim();
+  return clean(`${title}`) || clean(fallback) || "note";
 }
 async function printHtmlToPdf(rendered, profile, tableLayouts, hfCtx) {
   var _a;
@@ -4108,26 +4129,11 @@ async function listFromWindows() {
   try {
     const ps = [
       "$ErrorActionPreference = 'SilentlyContinue'",
+      "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false",
       "Add-Type -AssemblyName System.Drawing",
-      "$names = New-Object 'System.Collections.Generic.HashSet[string]'",
       "$coll = New-Object System.Drawing.Text.InstalledFontCollection",
-      "foreach ($f in $coll.Families) { [void]$names.Add($f.Name) }",
-      "# Also read font registry display names (file \u2192 family label)",
-      "$keys = @(",
-      "  'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts',",
-      "  'HKCU:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts'",
-      ")",
-      "foreach ($k in $keys) {",
-      "  if (-not (Test-Path $k)) { continue }",
-      "  $props = Get-ItemProperty -Path $k",
-      "  foreach ($p in $props.PSObject.Properties) {",
-      "    if ($p.Name -match '^(PSPath|PSParentPath|PSChildName|PSDrive|PSProvider)$') { continue }",
-      "    $label = ($p.Name -replace '\\s*\\(TrueType\\)\\s*$','' -replace '\\s*\\(OpenType\\)\\s*$','').Trim()",
-      "    if ($label) { [void]$names.Add($label) }",
-      "  }",
-      "}",
-      "$names | Sort-Object"
-    ].join("; ");
+      "$coll.Families | ForEach-Object { $_.Name } | Sort-Object -Unique"
+    ].join("\n");
     const stdout = await execFileUtf8(
       execFile,
       "powershell.exe",

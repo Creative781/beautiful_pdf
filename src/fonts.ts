@@ -127,28 +127,15 @@ async function listFromWindows(): Promise<string[]> {
 	const execFile = getExecFile();
 	if (!execFile) return [];
 	try {
+		// Joined with newlines and forced to UTF-8: the console default is the OEM
+		// code page (e.g. CP949), which garbles non-ASCII family names.
 		const ps = [
 			"$ErrorActionPreference = 'SilentlyContinue'",
+			"[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false",
 			"Add-Type -AssemblyName System.Drawing",
-			"$names = New-Object 'System.Collections.Generic.HashSet[string]'",
 			"$coll = New-Object System.Drawing.Text.InstalledFontCollection",
-			"foreach ($f in $coll.Families) { [void]$names.Add($f.Name) }",
-			"# Also read font registry display names (file → family label)",
-			"$keys = @(",
-			"  'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts',",
-			"  'HKCU:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts'",
-			")",
-			"foreach ($k in $keys) {",
-			"  if (-not (Test-Path $k)) { continue }",
-			"  $props = Get-ItemProperty -Path $k",
-			"  foreach ($p in $props.PSObject.Properties) {",
-			"    if ($p.Name -match '^(PSPath|PSParentPath|PSChildName|PSDrive|PSProvider)$') { continue }",
-			"    $label = ($p.Name -replace '\\s*\\(TrueType\\)\\s*$','' -replace '\\s*\\(OpenType\\)\\s*$','').Trim()",
-			"    if ($label) { [void]$names.Add($label) }",
-			"  }",
-			"}",
-			"$names | Sort-Object",
-		].join("; ");
+			"$coll.Families | ForEach-Object { $_.Name } | Sort-Object -Unique",
+		].join("\n");
 
 		const stdout = await execFileUtf8(
 			execFile,
